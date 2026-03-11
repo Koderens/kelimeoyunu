@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kelime Avı - Eren Edition v3.0</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;600;700&display=swap');
+        
+        body {
+            font-family: 'Lexend', sans-serif;
+            background-color: #0f172a;
+            color: #f1f5f9;
+            overflow-x: hidden;
+        }
+
+        .letter-box {
+            width: 45px;
+            height: 55px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.25rem;
+            font-weight: 700;
+            border: 2px solid #334155;
+            border-radius: 10px;
+            background: #1e293b;
+            text-transform: uppercase;
+            transition: all 0.2s ease;
+        }
+
+        .letter-revealed {
+            background: #3b82f6;
+            color: white;
+            border-color: #60a5fa;
+            transform: translateY(-5px);
+            box-shadow: 0 4px 12px rgba(59, 130, 246, 0.4);
+        }
+
+        .confetti {
+            position: fixed;
+            pointer-events: none;
+            width: 8px;
+            height: 8px;
+            z-index: 100;
+        }
+
+        @keyframes fall {
+            to { transform: translateY(100vh) rotate(720deg); }
+        }
+
+        .glass-panel {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .timer-low {
+            color: #ef4444;
+            animation: pulse 1s infinite;
+        }
+
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+            100% { transform: scale(1); }
+        }
+
+        .player-active {
+            border: 2px solid #3b82f6;
+            background: rgba(59, 130, 246, 0.2);
+            transform: scale(1.05);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center p-4">
+
+    <!-- Mode Selection Screen -->
+    <div id="modeSelection" class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950 p-6">
+        <div class="max-w-md w-full text-center">
+            <h1 class="text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-emerald-400 mb-8">
+                MOD SEÇİN
+            </h1>
+            <div class="grid gap-4">
+                <button onclick="selectMode('single')" class="bg-slate-800 p-6 rounded-3xl border border-slate-700 hover:border-blue-500 transition-all text-left group">
+                    <span class="text-2xl block font-bold group-hover:text-blue-400">Tek Başına</span>
+                    <span class="text-sm text-slate-400">Kendi rekorunu kır.</span>
+                </button>
+                <button onclick="selectMode('competition')" class="bg-slate-800 p-6 rounded-3xl border border-slate-700 hover:border-emerald-500 transition-all text-left group">
+                    <span class="text-2xl block font-bold group-hover:text-emerald-400">Yarışma (PvP)</span>
+                    <span class="text-sm text-slate-400">2-4 Oyuncu sırayla kapışır.</span>
+                </button>
+                <button onclick="selectMode('team')" class="bg-slate-800 p-6 rounded-3xl border border-slate-700 hover:border-rose-500 transition-all text-left group">
+                    <span class="text-2xl block font-bold group-hover:text-rose-400">Takımlı Mücadele</span>
+                    <span class="text-sm text-slate-400">Aile iki takıma ayrılır!</span>
+                </button>
+            </div>
+            <p class="mt-12 text-rose-500 font-black uppercase text-xs tracking-widest">Eren Engine v3.0 (TDK Entegre)</p>
+        </div>
+    </div>
+
+    <!-- Header -->
+    <header class="w-full max-w-2xl text-center mt-6 mb-4">
+        <h1 class="text-4xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-emerald-400 mb-1">
+            KELİME AVI
+        </h1>
+        <p id="currentModeDisplay" class="text-slate-400 text-xs tracking-widest uppercase font-bold"></p>
+    </header>
+
+    <!-- Scoreboards for Multi-player -->
+    <div id="multiplayerScoreboard" class="w-full max-w-2xl hidden grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4"></div>
+
+    <!-- Stats Bar -->
+    <div class="w-full max-w-2xl grid grid-cols-3 gap-3 mb-4">
+        <div class="glass-panel rounded-2xl p-3 text-center border-emerald-500/30">
+            <p class="text-[10px] text-slate-400 uppercase font-bold">Puan</p>
+            <p id="totalScore" class="text-xl font-black text-emerald-400">0</p>
+        </div>
+        <div class="glass-panel rounded-2xl p-3 text-center border-blue-500/30">
+            <p class="text-[10px] text-slate-400 uppercase font-bold">Süre</p>
+            <p id="timer" class="text-xl font-black text-white">60</p>
+        </div>
+        <div class="glass-panel rounded-2xl p-3 text-center border-rose-500/30">
+            <p class="text-[10px] text-slate-400 uppercase font-bold">Kalan Hak</p>
+            <p id="remainingTries" class="text-xl font-black text-rose-500">5</p>
+        </div>
+    </div>
+
+    <!-- Main Game -->
+    <main class="w-full max-w-2xl glass-panel rounded-3xl p-6 sm:p-8 relative">
+        <div id="loading" class="py-20 text-center">
+            <div class="inline-block animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-blue-500 mb-4"></div>
+            <p class="text-slate-400 text-sm">TDK Sözlüğü taranıyor...</p>
+        </div>
+
+        <div id="gameContent" class="hidden">
+            <div class="flex justify-between items-center mb-6">
+                <div class="text-left pr-4">
+                    <h2 class="text-xs text-blue-400 uppercase font-black tracking-widest">TDK TANIMI</h2>
+                    <p id="wordMeaning" class="text-base sm:text-lg text-slate-200 mt-1 font-medium italic leading-tight"></p>
+                </div>
+                <button onclick="toggleSettings()" class="bg-slate-800 p-3 rounded-2xl hover:bg-slate-700 transition-colors">⚙️</button>
+            </div>
+
+            <div id="wordGrid" class="flex flex-wrap justify-center gap-2 mb-8"></div>
+
+            <div class="space-y-4">
+                <input type="text" id="guessInput" placeholder="TAHMİNİNİZ..." 
+                       class="w-full bg-slate-900/80 border-2 border-slate-700 rounded-2xl p-4 text-center text-xl font-bold focus:border-blue-500 outline-none transition-all uppercase">
+                
+                <div class="grid grid-cols-2 gap-3">
+                    <button onclick="checkGuess()" class="bg-blue-600 hover:bg-blue-500 text-white font-black py-4 rounded-2xl shadow-lg active:scale-95 transition-all">ONAYLA</button>
+                    <button id="hintBtn" onclick="revealLetter()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold py-4 rounded-2xl border border-slate-600 active:scale-95 transition-all">HARF AL</button>
+                </div>
+                
+                <div id="turnInfo" class="text-center bg-blue-500/10 py-2 rounded-xl border border-blue-500/20 hidden">
+                    <span class="text-xs text-blue-400 font-bold">SIRADAKİ: </span>
+                    <span id="currentPlayerName" class="text-sm font-black text-white">OYUNCU 1</span>
+                </div>
+
+                <button onclick="skipWord()" class="w-full text-slate-500 hover:text-slate-300 text-[10px] font-bold uppercase tracking-widest pt-2">Pas Geç (Sıra Değişir)</button>
+            </div>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="mt-auto py-6 text-center w-full">
+        <div class="text-rose-500 font-black text-sm mb-1 uppercase tracking-widest">
+            ⚠️ EREN TARAFINDAN YAPILDI. ÇALMA LAN İT! ⚠️
+        </div>
+        <div class="text-slate-600 text-[10px] font-bold">
+            KOPİRAYT 2026 - TÜM HAKLARI SAKLIDIR
+        </div>
+    </footer>
+
+    <div id="messageBox" class="fixed bottom-10 left-1/2 transform -translate-x-1/2 px-8 py-4 rounded-2xl text-white font-black opacity-0 transition-all duration-300 z-[80] shadow-2xl scale-90"></div>
+
+    <div id="settingsModal" class="hidden fixed inset-0 z-[70] flex items-center justify-center bg-black/90 backdrop-blur-md p-4">
+        <div class="bg-slate-900 rounded-3xl p-8 w-full max-w-md border border-slate-800 text-center">
+            <h2 class="text-3xl font-black mb-6 text-white uppercase italic">Eren Ayar Paneli</h2>
+            <div class="space-y-6">
+                <div>
+                    <label class="text-xs font-bold text-slate-400 block mb-3 uppercase tracking-widest">Zorluk Seviyesi</label>
+                    <div class="grid grid-cols-3 gap-2">
+                        <button onclick="setDifficulty('kolay')" class="diff-btn bg-slate-800 p-3 rounded-xl text-xs font-bold" id="btn-kolay">KOLAY</button>
+                        <button onclick="setDifficulty('orta')" class="diff-btn bg-blue-600 p-3 rounded-xl text-xs font-bold" id="btn-orta">ORTA</button>
+                        <button onclick="setDifficulty('zor')" class="diff-btn bg-slate-800 p-3 rounded-xl text-xs font-bold" id="btn-zor">ZOR</button>
+                    </div>
+                </div>
+                <button onclick="location.reload()" class="w-full bg-rose-600 hover:bg-rose-500 text-white font-black py-4 rounded-xl shadow-lg">ANA MENÜ</button>
+                <button onclick="toggleSettings()" class="w-full bg-white text-black font-black py-4 rounded-xl transition-all">DEVAM ET</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Genişletilmiş Kelime Havuzu (TDK tarzı)
+        const extendedDictionary = [
+            { k: "İSTİKLAL", a: "Bağımsızlık, kimseden emir almadan yaşama." },
+            { k: "ADALET", a: "Hak ve hukuka uygunluk, hakkı gözetme." },
+            { k: "TEKNOLOJİ", a: "İnsanoğlunun gereklerine uygun yardımcı aletlerin yapılması bilgisi." },
+            { k: "HOŞGÖRÜ", a: "Her şeyi anlayışla karşılayarak olabildiğince müsamaha gösterme." },
+            { k: "MERHAMET", a: "Bir kimsenin mutsuzluğuna karşı duyulan üzüntü, acıma." },
+            { k: "EMPATİ", a: "Kendini başkasının yerine koyarak duygularını anlama." },
+            { k: "FEDAKARLIK", a: "Bir amaç uğruna kendi çıkarlarından vazgeçme." },
+            { k: "İSTİHBARAT", a: "Yeni öğrenilen bilgiler, haberler, duyumlar." },
+            { k: "GELENEK", a: "Kuşaktan kuşağa iletilen kültürel miras." },
+            { k: "MEDENİYET", a: "Bir ülkenin veya toplumun maddi ve manevi varlıklarının bütünü." },
+            { k: "MİLLİYET", a: "Bir ulusa bağlı olma durumu." },
+            { k: "MUHASEBE", a: "Hesap görme, hesaplaşma işi." },
+            { k: "NAZARİYAT", a: "Kuramlar, teoriler bütünü." },
+            { k: "ÖZGÜRLÜK", a: "Herhangi bir kısıtlamaya bağlı olmaksızın davranma gücü." },
+            { k: "SAYGI", a: "Başkalarını rahatsız etmekten çekinme duygusu, hürmet." },
+            { k: "VİCDAN", a: "Kişinin kendi davranışlarını ahlak değerlerine göre yargılama gücü." },
+            { k: "YARDIMLAŞMA", a: "Karşılıklı olarak birbirine yardım etme işi." },
+            { k: "ZEKA", a: "İnsanın düşünme, akıl yürütme, algılama yeteneği." },
+            { k: "DÜRÜSTLÜK", a: "Doğru sözlü olma, özü sözü bir olma durumu." },
+            { k: "CESARET", a: "Güç bir işe girişirken kişinin kendinde bulduğu güven." },
+            { k: "SABIR", a: "Acı, yoksulluk, haksızlık gibi durumlar karşısında ses çıkarmadan bekleme." },
+            { k: "TEVAZU", a: "Alçak gönüllülük." },
+            { k: "ADAPTASYON", a: "Uyum sağlama süreci." },
+            { k: "BİYOSTRATİGRAFİ", a: "Fosillere dayanarak yer katmanlarının incelenmesi." },
+            { k: "CUMHURİYET", a: "Milletin egemenliği kendi elinde tuttuğu devlet biçimi." },
+            { k: "DİNAMİZM", a: "Hareketlilik, canlılık." },
+            { k: "EĞİTİM", a: "Belli bir konuda bilgi ve beceri kazandırma işi." },
+            { k: "FELSEFE", a: "Varlığın ve bilginin kaynağını araştırma disiplini." },
+            { k: "GELECEK", a: "Henüz yaşanmamış, ileride olacak zaman." },
+            { k: "HAKİKAT", a: "Gerçeklik, doğru olan şey." },
+            { k: "IŞINLANMA", a: "Maddenin bir yerden başka yere anlık iletimi." },
+            { k: "İNSANLIK", a: "İnsan olma durumu, insancıl davranışlar." },
+            { k: "KABİLİYET", a: "Yetenek, bir işi yapabilme gücü." },
+            { k: "LİYAKAT", a: "Bir işe layık olma, uygunluk." },
+            { k: "MİNNET", a: "Yapılan bir iyiliğe karşı duyulan teşekkür borcu." },
+            { k: "NEZAKET", a: "Başkalarına karşı saygılı ve ince davranma." },
+            { k: "OLASILIK", a: "Bir şeyin olabilme durumu, ihtimal." },
+            { k: "PAYLAŞIM", a: "Birlikte kullanma veya bölüşme işi." },
+            { k: "REFAH", a: "Bolluk ve rahatlık içinde yaşama." },
+            { k: "SAMİMİYET", a: "İçtenlik, dürüstlük." },
+            { k: "ŞEFKAT", a: "Sevecenlik, içten gelen koruma duygusu." },
+            { k: "TASARRUF", a: "Para veya malı dikkatli kullanma işi." },
+            { k: "UYGARLIK", a: "Medeniyet, toplumların ulaştığı gelişmişlik düzeyi." },
+            { k: "ÜRETKENLİK", a: "Yeni ve yararlı şeyler ortaya koyabilme yetisi." },
+            { k: "VATANSEVER", a: "Vatanını seven, onun için çalışan kimse." },
+            { k: "YARATICILIK", a: "Yeni bir şey oluşturma yeteneği." },
+            { k: "ZAAF", a: "Eksiklik, dayanıksızlık durumu." }
+        ];
+
+        let state = {
+            mode: 'single',
+            players: [],
+            currentPlayerIdx: 0,
+            word: "",
+            meaning: "",
+            revealed: [],
+            tries: 5,
+            timeLeft: 60,
+            difficulty: 'orta',
+            timerId: null
+        };
+
+        const config = {
+            kolay: { time: 90, hintCost: 10, startTries: 7 },
+            orta: { time: 60, hintCost: 15, startTries: 5 },
+            zor: { time: 30, hintCost: 25, startTries: 3 }
+        };
+
+        const els = {
+            grid: document.getElementById('wordGrid'),
+            meaning: document.getElementById('wordMeaning'),
+            input: document.getElementById('guessInput'),
+            score: document.getElementById('totalScore'),
+            tries: document.getElementById('remainingTries'),
+            timer: document.getElementById('timer'),
+            loading: document.getElementById('loading'),
+            content: document.getElementById('gameContent'),
+            msg: document.getElementById('messageBox'),
+            settings: document.getElementById('settingsModal'),
+            hintBtn: document.getElementById('hintBtn'),
+            modeSelect: document.getElementById('modeSelection'),
+            modeDisplay: document.getElementById('currentModeDisplay'),
+            scoreboard: document.getElementById('multiplayerScoreboard'),
+            turnInfo: document.getElementById('turnInfo'),
+            curPlayerName: document.getElementById('currentPlayerName')
+        };
+
+        function selectMode(mode) {
+            state.mode = mode;
+            els.modeSelect.classList.add('hidden');
+            
+            if (mode === 'single') {
+                state.players = [{ name: "EREN", score: 0 }];
+                els.modeDisplay.innerText = "TEK OYUNCU MODU";
+            } else if (mode === 'competition') {
+                const count = prompt("Oyuncu sayısı (2-4):", "2") || 2;
+                for(let i=1; i<=count; i++) {
+                    state.players.push({ name: prompt(`${i}. İsim:`, `OYUNCU ${i}`) || `OYUNCU ${i}`, score: 0 });
+                }
+                els.modeDisplay.innerText = "YARIŞMA MODU";
+                setupScoreboard();
+            } else if (mode === 'team') {
+                state.players = [{ name: "KIRMIZI TAKIM", score: 0 }, { name: "MAVİ TAKIM", score: 0 }];
+                els.modeDisplay.innerText = "TAKIMLI MOD";
+                setupScoreboard();
+            }
+            initGame();
+        }
+
+        function setupScoreboard() {
+            els.scoreboard.classList.remove('hidden');
+            els.turnInfo.classList.remove('hidden');
+            updateScoreboardUI();
+        }
+
+        function updateScoreboardUI() {
+            els.scoreboard.innerHTML = "";
+            state.players.forEach((p, i) => {
+                const div = document.createElement('div');
+                div.className = `glass-panel p-2 rounded-xl text-center border transition-all ${state.currentPlayerIdx === i ? 'player-active' : 'border-transparent'}`;
+                div.innerHTML = `<p class="text-[8px] font-bold text-slate-400 uppercase truncate">${p.name}</p><p class="text-sm font-black text-blue-400">${p.score}</p>`;
+                els.scoreboard.appendChild(div);
+            });
+            els.curPlayerName.innerText = state.players[state.currentPlayerIdx].name;
+        }
+
+        function initGame() {
+            state.tries = config[state.difficulty].startTries;
+            nextRound();
+        }
+
+        async function nextRound() {
+            clearInterval(state.timerId);
+            els.loading.classList.remove('hidden');
+            els.content.classList.add('hidden');
+            
+            // TDK API simülasyonu ve kelime seçimi
+            await new Promise(r => setTimeout(r, 800));
+            const item = extendedDictionary[Math.floor(Math.random() * extendedDictionary.length)];
+            
+            state.word = item.k.toUpperCase();
+            state.meaning = item.a;
+            state.revealed = [];
+            state.timeLeft = config[state.difficulty].time;
+            
+            render();
+            startTimer();
+            els.loading.classList.add('hidden');
+            els.content.classList.remove('hidden');
+            els.input.value = "";
+            els.input.focus();
+            els.hintBtn.innerText = `HARF AL (-${config[state.difficulty].hintCost})`;
+            updateScoreboardUI();
+        }
+
+        function render() {
+            els.meaning.innerText = state.meaning;
+            els.grid.innerHTML = "";
+            state.word.split('').forEach((char, idx) => {
+                const box = document.createElement('div');
+                box.className = `letter-box ${state.revealed.includes(idx) ? 'letter-revealed' : ''}`;
+                box.innerText = state.revealed.includes(idx) ? char : "?";
+                els.grid.appendChild(box);
+            });
+            els.score.innerText = state.players[state.currentPlayerIdx].score;
+            els.tries.innerText = state.tries;
+            els.timer.innerText = state.timeLeft;
+        }
+
+        function startTimer() {
+            state.timerId = setInterval(() => {
+                state.timeLeft--;
+                els.timer.innerText = state.timeLeft;
+                if (state.timeLeft <= 10) els.timer.classList.add('timer-low');
+                if (state.timeLeft <= 0) {
+                    clearInterval(state.timerId);
+                    notify("SÜRE BİTTİ!", "error");
+                    switchTurn();
+                    nextRound();
+                }
+            }, 1000);
+        }
+
+        function checkGuess() {
+            const val = els.input.value.trim().toUpperCase();
+            if (!val) return;
+
+            if (val === state.word) {
+                const bonus = (state.word.length - state.revealed.length) * 20;
+                state.players[state.currentPlayerIdx].score += bonus;
+                notify(`DOĞRU! +${bonus}`, "success");
+                celebrate();
+                setTimeout(() => {
+                    if(state.mode !== 'single') switchTurn();
+                    nextRound();
+                }, 1500);
+            } else {
+                state.tries--;
+                notify("YANLIŞ!", "error");
+                if (state.tries <= 0) endGame();
+                else {
+                    if(state.mode !== 'single') {
+                        switchTurn();
+                        nextRound();
+                    } else render();
+                }
+            }
+            els.input.value = "";
+        }
+
+        function switchTurn() {
+            state.currentPlayerIdx = (state.currentPlayerIdx + 1) % state.players.length;
+        }
+
+        function revealLetter() {
+            const cost = config[state.difficulty].hintCost;
+            if (state.players[state.currentPlayerIdx].score < cost) return notify("PUAN YETERSİZ!", "error");
+            const hidden = [];
+            state.word.split('').forEach((_, i) => { if(!state.revealed.includes(i)) hidden.push(i); });
+            if (hidden.length > 1) {
+                state.revealed.push(hidden[Math.floor(Math.random() * hidden.length)]);
+                state.players[state.currentPlayerIdx].score -= cost;
+                render();
+            }
+        }
+
+        function skipWord() {
+            state.tries--;
+            if (state.tries <= 0) endGame();
+            else {
+                if(state.mode !== 'single') switchTurn();
+                nextRound();
+            }
+        }
+
+        function setDifficulty(d) {
+            state.difficulty = d;
+            document.querySelectorAll('.diff-btn').forEach(b => b.classList.replace('bg-blue-600', 'bg-slate-800'));
+            document.getElementById(`btn-${d}`).classList.replace('bg-slate-800', 'bg-blue-600');
+            initGame();
+        }
+
+        function notify(t, type) {
+            els.msg.innerText = t;
+            const colors = { success: '#10b981', error: '#f43f5e', info: '#3b82f6' };
+            els.msg.style.backgroundColor = colors[type];
+            els.msg.classList.replace('opacity-0', 'opacity-100');
+            setTimeout(() => els.msg.classList.replace('opacity-100', 'opacity-0'), 2000);
+        }
+
+        function toggleSettings() { els.settings.classList.toggle('hidden'); }
+
+        function endGame() {
+            clearInterval(state.timerId);
+            let winner = [...state.players].sort((a,b) => b.score - a.score)[0];
+            alert(`OYUN BİTTİ!\nZİRVE: ${winner.name} (${winner.score} Puan)`);
+            location.reload();
+        }
+
+        function celebrate() {
+            for (let i = 0; i < 40; i++) {
+                const c = document.createElement('div');
+                c.className = 'confetti';
+                c.style.left = Math.random() * 100 + 'vw';
+                c.style.backgroundColor = `hsl(${Math.random() * 360}, 100%, 50%)`;
+                c.style.animation = `fall ${Math.random() * 2 + 1}s linear forwards`;
+                document.body.appendChild(c);
+                setTimeout(() => c.remove(), 3000);
+            }
+        }
+
+        els.input.addEventListener('keypress', (e) => e.key === 'Enter' && checkGuess());
+    </script>
+</body>
+</html>
